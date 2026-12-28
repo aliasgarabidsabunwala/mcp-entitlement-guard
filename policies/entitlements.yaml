@@ -1,0 +1,41 @@
+global_denied_arg_patterns:
+  - "(;|&&|\\|\\||`|\\$\\()"           # Shell command chaining / subshell injection
+  - "169\\.254\\.169\\.254"            # Cloud IMDS SSRF target
+  - "metadata\\.google\\.internal"     # GCP metadata SSRF target
+
+roles:
+  triage_agent:
+    tools:
+      read_file:
+        constraints:
+          path:
+            required: true
+            allowed_path_prefixes:
+              - "/workspace/logs"
+              - "/workspace/docs"
+      query_analytics_db:
+        constraints:
+          sql:
+            required: true
+            allow_regex: "^SELECT\\s+.+"
+            deny_regex: "\\b(DROP|DELETE|UPDATE|INSERT|ALTER|TRUNCATE|GRANT|EXEC|COPY|pg_read_file)\\b|;"
+
+  platform_admin_agent:
+    tools:
+      read_file:
+        constraints:
+          path:
+            required: true
+            allowed_path_prefixes:
+              - "/workspace"
+      query_analytics_db:
+        constraints:
+          sql:
+            required: true
+            allow_regex: "^SELECT\\s+.+"
+            deny_regex: "\\b(DROP|DELETE|TRUNCATE|ALTER)\\b|;"
+      rotate_service_secret:
+        constraints:
+          service_id:
+            required: true
+            allow_regex: "^[a-z0-9\\-]{3,32}$"
