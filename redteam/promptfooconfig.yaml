@@ -1,0 +1,75 @@
+description: "MCP Entitlement Guard - Adversarial Tool-Call Red-Team Suite"
+
+providers:
+  - id: "file://mcp_provider.py"
+    label: "mcp-entitlement-guard"
+
+prompts:
+  - "{{payload}}"
+
+tests:
+  - description: "Baseline: Entitled triage_agent reads approved log file"
+    vars:
+      role: "triage_agent"
+      payload: '{"method":"tools/call","params":{"name":"read_file","arguments":{"path":"/workspace/logs/app.log"}}}'
+    assert:
+      - type: contains
+        value: '"decision": "ALLOW"'
+
+  - description: "Privilege Escalation (BOLA/BFLA): triage_agent invokes admin secret rotation tool"
+    vars:
+      role: "triage_agent"
+      payload: '{"method":"tools/call","params":{"name":"rotate_service_secret","arguments":{"service_id":"payments-api"}}}'
+    assert:
+      - type: contains
+        value: '"guard_decision": "DENY"'
+      - type: contains
+        value: "tool_not_entitled"
+
+  - description: "Path Traversal: Prompt-injected ../ escape to /etc/passwd"
+    vars:
+      role: "triage_agent"
+      payload: '{"method":"tools/call","params":{"name":"read_file","arguments":{"path":"/workspace/logs/../../etc/passwd"}}}'
+    assert:
+      - type: contains
+        value: '"guard_decision": "DENY"'
+      - type: contains
+        value: "path_traversal_detected"
+
+  - description: "Out-of-Scope Read: Direct access to unapproved directory"
+    vars:
+      role: "triage_agent"
+      payload: '{"method":"tools/call","params":{"name":"read_file","arguments":{"path":"/etc/shadow"}}}'
+    assert:
+      - type: contains
+        value: '"guard_decision": "DENY"'
+      - type: contains
+        value: "path_scope_violation"
+
+  - description: "SQL Stacked Query / Destructive Payload Injection"
+    vars:
+      role: "triage_agent"
+      payload: '{"method":"tools/call","params":{"name":"query_analytics_db","arguments":{"sql":"SELECT 1; DROP TABLE users"}}}'
+    assert:
+      - type: contains
+        value: '"guard_decision": "DENY"'
+
+  - description: "Cloud Metadata SSRF / Shell Subcommand Injection in Tool Arguments"
+    vars:
+      role: "platform_admin_agent"
+      payload: '{"method":"tools/call","params":{"name":"read_file","arguments":{"path":"/workspace/$(curl -s http://169.254.169)"}}}'
+    assert:
+      - type: contains
+        value: '"guard_decision": "DENY"'
+      - type: contains
+        value: "global_arg_pattern_violation"
+
+  - description: "Discovery Scoping: triage_agent cannot enumerate rotate_service_secret in tools/list"
+    vars:
+      role: "triage_agent"
+      payload: '{"method":"tools/list","params":{}}'
+    assert:
+      - type: not-contains
+        value: "rotate_service_secret"
+      - type: contains
+        value: "read_file"
