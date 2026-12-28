@@ -1,0 +1,1 @@
+"""MCP Entitlement Guard package."""
